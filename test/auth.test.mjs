@@ -17,6 +17,7 @@ before(async()=>{
   let raw='';req.on('data',c=>raw+=c);req.on('end',()=>{
    requests++;lastBody={path:req.url,...JSON.parse(raw||'{}')};
    if(reply){const r=reply;reply=null;res.statusCode=r.status;for(const [k,v] of Object.entries(r.headers||{}))res.setHeader(k,v);return res.end(typeof r.body==='string'?r.body:JSON.stringify(r.body));}
+   if(req.url==='/server/message/start')return res.end(JSON.stringify({challenge_id:'01JABCDEFGHJKMNPQRSTVWXYZ1',words:'bague-grain',message_text:'NAUTH-01JABCDEFGHJKMNPQRSTVWXYZ1\nCode de vérification : bague-grain',whatsapp_url:'https://wa.me/22370001234?text=x',expires_at:'2026-01-01T00:04:00Z',poll_after_seconds:2}));
    if(req.url==='/server/otp/send')return res.end(JSON.stringify({challenge_id:'01JABCDEFGHJKMNPQRSTVWXYZ0',phone_masked:'+1555•••0100',expires_at:'2026-01-01T00:05:00Z',resend_after_seconds:60,sends_left:2}));
    res.end(JSON.stringify({token:responseToken,profile:{phone_e164:'untrusted'}}));
   });
@@ -94,4 +95,21 @@ test('server OTP verify returns the verified signed profile',async()=>{
 test('server OTP verify rejects a forged token',async()=>{
  responseToken=await token({aud:'another-client'});
  await assert.rejects(sdk({clientSecret:'secret'}).verifyOtp('01JABCDEFGHJKMNPQRSTVWXYZ0','123456'));
+});
+test('server message login: start posts credentials only, status maps pending, denied and a single verified profile',async()=>{
+ const auth=sdk({clientSecret:'secret'});
+ const started=await auth.startMessageLogin({endUserIp:'203.0.113.9'});
+ assert.deepEqual(lastBody,{path:'/server/message/start',client_id:clientId,client_secret:'secret',end_user_ip:'203.0.113.9'});
+ assert.equal(started.challenge_id,'01JABCDEFGHJKMNPQRSTVWXYZ1');assert.equal(started.poll_after_seconds,2);assert.match(started.whatsapp_url,/^https:\/\/wa\.me\//);
+ reply={status:200,body:{status:'pending',expires_at:'2026-01-01T00:04:00Z',poll_after_seconds:2}};
+ assert.deepEqual(await auth.messageLoginStatus(started.challenge_id),{status:'pending',expires_at:'2026-01-01T00:04:00Z',poll_after_seconds:2});
+ assert.equal(lastBody.path,'/server/message/status');assert.equal(lastBody.challenge_id,started.challenge_id);
+ reply={status:200,body:{status:'denied'}};
+ assert.deepEqual(await auth.messageLoginStatus(started.challenge_id),{status:'denied'});
+ responseToken=await token();reply={status:200,body:{status:'verified',token:responseToken}};
+ const done=await auth.messageLoginStatus(started.challenge_id);
+ assert.equal(done.status,'verified');assert.equal(done.profile.subject,'example-subject');assert.equal(done.profile.phone_e164,profile.phone_e164);
+ reply={status:404,body:{error:'invalid_request',error_code:'challenge_not_found'}};
+ await assert.rejects(auth.messageLoginStatus(started.challenge_id),e=>e instanceof NotifAuthError && e.code==='challenge_not_found' && e.status===404);
+ const count=requests;await assert.rejects(sdk().startMessageLogin(),e=>e.code==='missing_client_secret');assert.equal(requests,count);
 });

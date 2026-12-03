@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 — 2026-12-03
+
+- `startMessageLogin({ endUserIp? })` and `messageLoginStatus(challengeId, { endUserIp? })` for the server-to-server message login (`POST /server/message/start`, `POST /server/message/status`, CONFIDENTIAL clients, Notif Auth 2026-12-03): free WhatsApp-message login for apps that keep their own screens; the verified profile is delivered once.
+- Support contact is now support@sahelpay.africa.
+
 ## 0.2.1 — 2026-11-10
 
 - `complete()` raises `NotifAuthError('invalid_state')` instead of a raw `TypeError` when the callback has no `state` (or a repeated one) or the transaction is missing.
