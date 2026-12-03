@@ -87,6 +87,23 @@ const profile = await auth.verifyOtp(challenge.challenge_id, codeTypedByUser, { 
 
 Pass the end user's IP so rate limits apply per user rather than to your server. Codes are valid 5 minutes, resend after 60 seconds, 5 wrong codes deny the challenge. In Sandbox, numbers `2230000000[1-9]` receive code `123456`. Errors carry `code` (`otp_invalid`, `otp_expired`, `otp_too_soon`, `challenge_not_found`, `invalid_phone`, `otp_unavailable`, …), `status`, `attemptsLeft` and `retryAfterSeconds`; see the [error catalog](https://auth.notif.ml/docs/errors).
 
+## Server-to-server message login (CONFIDENTIAL clients, free)
+
+Your own screen, no phone number to type, no code and no credit used: the user sends a pre-filled WhatsApp message.
+
+```js
+const challenge = await auth.startMessageLogin({ endUserIp: req.ip });
+// Show a button that opens challenge.whatsapp_url (null for a Sandbox client).
+// Then poll from YOUR server every challenge.poll_after_seconds (2 s), for up to 4 minutes:
+const result = await auth.messageLoginStatus(challenge.challenge_id, { endUserIp: req.ip });
+if (result.status === 'verified') {
+  // result.profile: same verified profile as verifyOtp(); delivered once (the next poll gives challenge_not_found).
+}
+// 'pending' → keep polling; 'expired' or 'denied' → offer to start again.
+```
+
+In Sandbox, `POST /server/message/sandbox-verify` with `phone_e164` `2230000000[1-9]` stands in for the message (`22300000099` → `denied`). The plain HTTP calls work without this SDK: see https://auth.notif.ml/docs.
+
 ## Existing accounts
 
 Link WhatsApp only from a session already authenticated to the destination account. Require recent reauthentication for sensitive linking or transfers. Do not automatically merge users by name, a supplied email, or a phone number. This SDK verifies a WhatsApp login; account linking, roles, recovery and sessions belong to your application.
@@ -102,6 +119,8 @@ Test clients (`pk_test_…`) allow test profiles by default. Use `allowSandbox: 
 - `exchange(code, verifier, redirectUri?)` → verified profile (caller validates state)
 - `sendOtp(phone, { endUserIp?, locale? })` → `{ challenge_id, phone_masked, expires_at, resend_after_seconds, sends_left }` (requires `clientSecret`)
 - `verifyOtp(challengeId, code, { endUserIp? })` → verified profile (requires `clientSecret`)
+- `startMessageLogin({ endUserIp? })` → `{ challenge_id, words, message_text, whatsapp_url, expires_at, poll_after_seconds }` (requires `clientSecret`)
+- `messageLoginStatus(challengeId, { endUserIp? })` → `{ status: 'pending', expires_at, poll_after_seconds }` | `{ status: 'expired' | 'denied' }` | `{ status: 'verified', profile }` (requires `clientSecret`)
 - `verify(token)` → verified JWT claims and profile
 - `NotifAuthError` exposes `code`, optional `requestId`, `status`, `retryAfterSeconds` and `attemptsLeft`
 
@@ -115,4 +134,4 @@ npm pack --dry-run
 
 Tests use a local mock issuer and synthetic identities; no live WhatsApp account is needed. See [SECURITY.md](SECURITY.md), [publication instructions](PUBLISHING.md), and the [React SDK](https://github.com/dione24/notif-auth-react).
 
-Support: support@smsv.tech. License: [MIT](LICENSE).
+Support: support@sahelpay.africa. License: [MIT](LICENSE).
